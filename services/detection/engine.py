@@ -5,6 +5,8 @@ from datetime import datetime, timedelta
 
 import httpx
 import os
+import time
+
 from services.detection.database import alert_exists, save_alert
 from services.detection.rules import RULES
 
@@ -14,12 +16,22 @@ API_URL = os.getenv("INGEST_API_URL", "http://127.0.0.1:8000/events")
 
 def fetch_events(event_type: str) -> list[dict]:
     # events of one type from the ingest api, event_time parsed back
-    response = httpx.get(API_URL, params={"event_type": event_type})
-    response.raise_for_status()
-    events = response.json()
-    for event in events:
-        event["event_time"] = datetime.fromisoformat(event["event_time"])
-    return events
+    # retry while the free ingest service wakes up
+    for attempt in range(6):
+        try:
+            response = httpx.get(API_URL, params={"event_type": event_type}, timeout=30)
+            response.raise_for_status()
+            events = response.json()
+            for event in events:
+                event["event_time"] = datetime.fromisoformat(event["event_time"])
+            return events
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code not in (502, 503, 504):
+                raise
+            time.sleep(15)
+        except httpx.HTTPError:
+            time.sleep(15)
+    raise RuntimeError("ingest api did not answer after 6 tries")
 
 
 def find_alerts(rule: dict, events: list[dict]) -> list[dict]:
