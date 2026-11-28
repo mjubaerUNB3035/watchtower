@@ -24,6 +24,10 @@ DATABASE_URL = (
 
 engine = create_engine(DATABASE_URL)
 
+# Hosted database
+if os.getenv("HOSTED_DATABASE_URL"):
+    engine = create_engine(os.getenv("HOSTED_DATABASE_URL").replace("postgresql://", "postgresql+psycopg://", 1))
+
 
 def save_event(event: SchemaEventIn) -> int:
     # insert one event into events, return new id

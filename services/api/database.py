@@ -30,6 +30,7 @@ else:
 
 engine = create_engine(DATABASE_URL)
 
+
 ALERT_COLUMNS = """
     a.id, a.created_at, a.rule_name, a.severity,
     a.mitre_technique, a.host, a.source_ip, a.username,
@@ -329,3 +330,14 @@ def list_intel():
             text("SELECT ip, score, reports, country, isp, checked_at FROM intel_cache ORDER BY score DESC, reports DESC")
         ).mappings().all()
     return [dict(row) for row in rows]
+
+# Save one event
+def insert_event(event):
+    with engine.begin() as conn:
+        result = conn.execute(text("""
+            INSERT INTO events (event_time, host, source, event_type, username, source_ip, outcome, raw)
+            VALUES (:event_time, :host, :source, :event_type, :username, :source_ip, :outcome, :raw)
+            RETURNING id
+        """), event)
+        return result.scalar()
+
