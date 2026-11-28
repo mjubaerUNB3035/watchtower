@@ -4,11 +4,12 @@
 from datetime import datetime, timedelta
 
 import httpx
-
+import os
 from services.detection.database import alert_exists, save_alert
 from services.detection.rules import RULES
 
-API_URL = "http://127.0.0.1:8000/events"
+# API_URL = "http://127.0.0.1:8000/events"
+API_URL = os.getenv("INGEST_API_URL", "http://127.0.0.1:8000/events")
 
 
 def fetch_events(event_type: str) -> list[dict]:

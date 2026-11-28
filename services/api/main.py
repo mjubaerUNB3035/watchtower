@@ -6,13 +6,13 @@ import os
 
 # Client End Import
 from fastapi.responses import JSONResponse
-
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from services.api.updates import UPDATES
 from services.agent.brain import VERDICTS
 from services.agent.database import review_verdict
+from services.detection.engine import run_all
 from services.api.database import (
     create_incident,
     get_alert_detail,
@@ -29,7 +29,7 @@ from services.api.database import (
     latest_scan_results,
     list_phishing_reports,
     list_intel,
-
+    insert_event,
 
 )
 
@@ -57,12 +57,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# read only lock for the public copy: blocks every write when DEMO_READ_ONLY is set
+# Demo lock
 @app.middleware("http")
-async def demo_lock(request, call_next):
-    if os.getenv("DEMO_READ_ONLY") and request.method != "GET":
+async def demo_lock(request: Request, call_next):
+    if os.getenv("DEMO_READ_ONLY") and request.method != "GET" and request.url.path != "/ingest":
         return JSONResponse(status_code=403, content={"detail": "read only demo"})
     return await call_next(request)
+
 class ReviewIn(BaseModel):
     # review request body
     decision: str
@@ -203,3 +204,37 @@ def intel():
 @app.get("/updates")
 def get_updates():
     return UPDATES
+
+# client Door
+# Event in
+class EventIn(BaseModel):
+    event_time: str
+    host: str
+    source: str
+    event_type: str
+    username: str
+    source_ip: str
+    outcome: str
+    raw: str
+
+
+# Device ingest@app.post("/ingest")
+#def ingest(event: EventIn, request: Request):
+ #   key = request.headers.get("x-device-key")
+  #  if not key or key != os.getenv("DEVICE_KEY"):
+   #     return JSONResponse(status_code=403, content={"detail": "bad device key"})
+    #new_id = insert_event(event.model_dump())
+    #return {"saved": new_id}
+
+# Device ingest
+@app.post("/ingest")
+def ingest(events: list[EventIn], request: Request):
+    key = request.headers.get("x-device-key")
+    if not key or key != os.getenv("DEVICE_KEY"):
+        return JSONResponse(status_code=403, content={"detail": "bad device key"})
+    saved = 0
+    for event in events:
+        insert_event(event.model_dump())
+        saved += 1
+    run_all()
+    return {"saved": saved}
