@@ -2,8 +2,9 @@
 # Reads a Linux auth.log file and translates each line
 # with the ingest normalizer. Collectors stay dumb:
 # this file knows how to read lines, nothing about
-# databases or rules. Version 2 sends the events to
-# the ingest API and prints the stored ids.
+# databases or rules. Version 3 sends the events to
+# the hosted door on the public API service, which
+# checks the device key and runs detection on arrival.
 #
 # Reference: what we take from one auth.log line.
 #
@@ -18,6 +19,7 @@
 #   outcome     -> failure
 #   raw         -> the whole line, untouched
 
+import os
 import sys
 from pathlib import Path
 
@@ -30,7 +32,14 @@ from services.ingest.normalize import parse_linux_auth_line
 HOST = "watchtower-linux"
 
 # Where the ingest API receives events.
-API_URL = "http://127.0.0.1:8000/events"
+# API_URL = "http://127.0.0.1:8000/events"
+# The hosted door. It takes a batch (a list of
+# events) and checks the device key in the header.
+API_URL = "https://watchtower-ancb.onrender.com/ingest"
+
+# The device key for the hosted door, read from the
+# DEVICE_KEY environment variable. Never in code.
+DEVICE_KEY = os.getenv("DEVICE_KEY", "")
 
 
 def collect_file(path: Path) -> list:
@@ -47,17 +56,18 @@ def collect_file(path: Path) -> list:
     return events
 
 
-def send_event(event) -> int:
-    # Send one event to the ingest API and return the
-    # id the database assigned to it.
-    # model_dump(mode="json") turns the event object
-    # into plain JSON-ready data: the datetime becomes
-    # text, ready to travel in the request body.
-    response = httpx.post(API_URL, json=event.model_dump(mode="json"))
-    # If the API answered with an error code, stop
+def send_events(events) -> int:
+    # Send the whole batch to the hosted door in one
+    # request and return how many events it saved.
+    # The timeout is long on purpose: the free hosted
+    # services sleep, and the door may spend a minute
+    # or more waking the ingest service for detection.
+    body = [event.model_dump(mode="json") for event in events]
+    response = httpx.post(API_URL, json=body, headers={"x-device-key": DEVICE_KEY}, timeout=300)
+    # If the door answered with an error code, stop
     # loudly here instead of pretending it worked.
     response.raise_for_status()
-    return response.json()["id"]
+    return response.json()["saved"]
 
 
 def main() -> None:
@@ -71,11 +81,8 @@ def main() -> None:
 
     events = collect_file(Path(sys.argv[1]))
 
-    for event in events:
-        new_id = send_event(event)
-        print("stored", new_id, event.event_type, event.username, event.outcome)
-
-    print(f"Sent {len(events)} events")
+    saved = send_events(events)
+    print(f"Sent {len(events)} events, saved {saved}")
 
 
 if __name__ == "__main__":
