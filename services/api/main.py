@@ -13,6 +13,7 @@ from services.api.updates import UPDATES
 from services.agent.brain import VERDICTS
 from services.agent.database import review_verdict
 from services.detection.engine import run_all
+from services.api.auth import check_password, hash_password, make_token, read_token
 from services.api.database import (
     create_incident,
     get_alert_detail,
@@ -30,8 +31,15 @@ from services.api.database import (
     list_phishing_reports,
     list_intel,
     insert_event,
-
+    create_users_table,
+    create_user,
+    delete_user,
+    get_user_by_email,
+    get_user_by_id,
+    list_accounts,
 )
+
+create_users_table()
 
 app = FastAPI(title="WatchTower Dashboard API")
 
@@ -60,7 +68,7 @@ app.add_middleware(
 # Demo lock
 @app.middleware("http")
 async def demo_lock(request: Request, call_next):
-    if os.getenv("DEMO_READ_ONLY") and request.method != "GET" and request.url.path != "/ingest":
+    if os.getenv("DEMO_READ_ONLY") and request.method != "GET" and request.url.path not in ("/ingest", "/signup", "/login") and not request.url.path.startswith("/admin/"):
         return JSONResponse(status_code=403, content={"detail": "read only demo"})
     return await call_next(request)
 
@@ -238,3 +246,75 @@ def ingest(events: list[EventIn], request: Request):
         saved += 1
     run_all()
     return {"saved": saved}
+
+### Accounts 
+
+# signup body
+class SignupIn(BaseModel):
+    email: str
+    password: str
+
+
+# login body
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+# user from the login token, or None
+def user_from_token(request: Request):
+    header = request.headers.get("authorization", "")
+    if not header.startswith("Bearer "):
+        return None
+    user_id = read_token(header[7:])
+    if user_id is None:
+        return None
+    return get_user_by_id(user_id)
+
+
+# create one client account
+@app.post("/signup")
+def signup(body: SignupIn):
+    if get_user_by_email(body.email) is not None:
+        raise HTTPException(status_code=400, detail="email already registered")
+    user_id = create_user(body.email, hash_password(body.password), "client")
+    return {"token": make_token(user_id), "email": body.email, "role": "client"}
+
+
+# log in and get a token
+@app.post("/login")
+def login(body: LoginIn):
+    user = get_user_by_email(body.email)
+    if user is None or not check_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="bad email or password")
+    return {"token": make_token(user["id"]), "email": user["email"], "role": user["role"]}
+
+
+# who the token belongs to
+@app.get("/me")
+def me(request: Request):
+    user = user_from_token(request)
+    if user is None:
+        raise HTTPException(status_code=401, detail="not logged in")
+    return {"id": user["id"], "email": user["email"], "role": user["role"]}
+
+
+# admin only, list every account
+@app.get("/admin/users")
+def admin_users(request: Request):
+    user = user_from_token(request)
+    if user is None or user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="admin only")
+    return list_accounts()
+
+
+# admin only, delete one account
+@app.delete("/admin/users/{user_id}")
+def admin_delete_user(user_id: int, request: Request):
+    user = user_from_token(request)
+    if user is None or user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="admin only")
+    if user_id == user["id"]:
+        raise HTTPException(status_code=400, detail="cannot delete your own account")
+    delete_user(user_id)
+    return {"deleted": user_id}
