@@ -51,16 +51,23 @@ LATEST_VERDICT = """
 """
 
 
-def list_alerts():
+def list_alerts(owner_id=None):
     # all alerts from alerts, each with its latest verdict
+    # with an owner, only alerts whose events carry that owner
+    where = ""
+    params = {}
+    if owner_id is not None:
+        where = "WHERE EXISTS (SELECT 1 FROM events e WHERE e.id = ANY(a.event_ids) AND e.owner_id = :owner_id)"
+        params = {"owner_id": owner_id}
     sql = f"""
         SELECT {ALERT_COLUMNS}
         FROM alerts a
         {LATEST_VERDICT}
+        {where}
         ORDER BY a.id
     """
     with engine.connect() as connection:
-        rows = connection.execute(text(sql)).mappings().all()
+        rows = connection.execute(text(sql), params).mappings().all()
     return [dict(row) for row in rows]
 
 
@@ -95,29 +102,35 @@ def get_alert_detail(alert_id):
 
 
 # overview
-def overview_counts():
+def overview_counts(owner_id=None):
     # overview page counts from events, alerts, triage_verdicts
+    # with an owner, only that owner's events, alerts, and verdicts
+    params = {"owner_id": owner_id} if owner_id is not None else {}
+    events_where = "WHERE owner_id = :owner_id" if owner_id is not None else ""
+    alert_exists = "EXISTS (SELECT 1 FROM events e WHERE e.id = ANY(a.event_ids) AND e.owner_id = :owner_id)" if owner_id is not None else "TRUE"
+    verdict_exists = "EXISTS (SELECT 1 FROM alerts a JOIN events e ON e.id = ANY(a.event_ids) WHERE a.id = v.alert_id AND e.owner_id = :owner_id)" if owner_id is not None else "TRUE"
     counts = {}
     simple = {
-        "events": "SELECT COUNT(*) FROM events",
-        "alerts": "SELECT COUNT(*) FROM alerts",
+        "events": f"SELECT COUNT(*) FROM events {events_where}",
+        "alerts": f"SELECT COUNT(*) FROM alerts a WHERE {alert_exists}",
         "pending_reviews":
-            "SELECT COUNT(*) FROM triage_verdicts "
-            "WHERE status = 'pending'",
+            "SELECT COUNT(*) FROM triage_verdicts v "
+            f"WHERE status = 'pending' AND {verdict_exists}",
         "corrections":
-            "SELECT COUNT(*) FROM triage_verdicts "
-            "WHERE status = 'corrected'",
+            "SELECT COUNT(*) FROM triage_verdicts v "
+            f"WHERE status = 'corrected' AND {verdict_exists}",
     }
     with engine.connect() as connection:
         for key, sql in simple.items():
-            counts[key] = connection.execute(text(sql)).scalar_one()
-        rows = connection.execute(text("""
+            counts[key] = connection.execute(text(sql), params).scalar_one()
+        rows = connection.execute(text(f"""
             SELECT COALESCE(human_verdict, verdict) AS final_verdict,
                    COUNT(*) AS n
-            FROM triage_verdicts
+            FROM triage_verdicts v
             WHERE status IN ('approved', 'corrected')
+            AND {verdict_exists}
             GROUP BY final_verdict
-        """)).mappings().all()
+        """), params).mappings().all()
     counts["final_verdicts"] = {
         row["final_verdict"]: row["n"] for row in rows
     }
@@ -301,6 +314,8 @@ def latest_scan_results():
         ORDER BY host, scanned_at DESC
     """
     with engine.connect() as conn:
+
+
         rows = conn.execute(text(sql)).mappings().all()
     results = []
     for row in rows:
@@ -331,13 +346,16 @@ def list_intel():
         ).mappings().all()
     return [dict(row) for row in rows]
 
-# Save one event
-def insert_event(event):
+# save one event, returns the new id
+def insert_event(event: dict, owner_id=None) -> int:
     with engine.begin() as conn:
-        result = conn.execute(text("""
-            INSERT INTO events (event_time, host, source, event_type, username, source_ip, outcome, raw)
-            VALUES (:event_time, :host, :source, :event_type, :username, :source_ip, :outcome, :raw)
-            RETURNING id
-        """), event)
-        return result.scalar()
+        row = conn.execute(
+            text("INSERT INTO events (event_time, host, source, event_type, username, source_ip, outcome, raw, owner_id) VALUES (:event_time, :host, :source, :event_type, :username, :source_ip, :outcome, :raw, :owner_id) RETURNING id"),
+            {**event, "owner_id": owner_id},
+        ).fetchone()
+        return row[0]
 
+# add the owner column to events, once
+def add_owner_column() -> None:
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE events ADD COLUMN IF NOT EXISTS owner_id INTEGER"))
