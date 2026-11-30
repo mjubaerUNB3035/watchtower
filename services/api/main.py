@@ -3,7 +3,7 @@
 # run: uvicorn services.api.main:app --port 8001
 
 import os
-
+import base64, hashlib, hmac, json, time
 # Client End Import
 from fastapi.responses import JSONResponse
 from fastapi import FastAPI, HTTPException, Request
@@ -63,6 +63,34 @@ async def demo_lock(request: Request, call_next):
         return JSONResponse(status_code=403, content={"detail": "read only demo"})
     return await call_next(request)
 
+# read a login token from the auth service, payload or None
+def token_payload(request: Request):
+    header = request.headers.get("authorization", "")
+    if not header.startswith("Bearer "):
+        return None
+    body, _, signature = header[7:].partition(".")
+    if not body or not signature:
+        return None
+    secret = os.getenv("AUTH_SECRET", "").encode()
+    expected = hmac.new(secret, body.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(body.encode()))
+        if payload["exp"] < int(time.time()):
+            return None
+    except Exception:
+        return None
+    return payload
+
+
+# owner id when the caller is a client, else None
+def client_owner(request: Request):
+    payload = token_payload(request)
+    if payload is None or payload.get("role") != "client":
+        return None
+    return payload["user_id"]
+
 class ReviewIn(BaseModel):
     # review request body
     decision: str
@@ -87,16 +115,15 @@ def health():
 
 
 @app.get("/overview")
-def overview():
+def overview(request: Request):
     # overview page counts
-    return overview_counts()
+    return overview_counts(client_owner(request))
 
 
 @app.get("/alerts")
-def alerts():
+def alerts(request: Request):
     # all alerts, each with its latest verdict
-    return list_alerts()
-
+    return list_alerts(client_owner(request))
 
 @app.get("/alerts/{alert_id}")
 def alert_detail(alert_id: int):
