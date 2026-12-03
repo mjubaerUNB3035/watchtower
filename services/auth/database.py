@@ -82,3 +82,38 @@ def list_accounts() -> list:
 def delete_user(user_id: int) -> None:
     with engine.begin() as conn:
         conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
+
+
+# device keys table
+def create_device_keys_table() -> None:
+    with engine.begin() as conn:
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS device_keys (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                key_hash TEXT UNIQUE NOT NULL,
+                created_at TIMESTAMPTZ DEFAULT now()
+            )
+        """))
+
+
+# save one device key hash for a user, returns the new id
+def save_device_key(user_id: int, key_hash: str) -> int:
+    with engine.begin() as conn:
+        row = conn.execute(
+            text("INSERT INTO device_keys (user_id, key_hash) VALUES (:user_id, :key_hash) RETURNING id"),
+            {"user_id": user_id, "key_hash": key_hash},
+        ).fetchone()
+        return row[0]
+
+
+# owner of one device key hash, or None
+def owner_of_device_key(key_hash: str):
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT user_id FROM device_keys WHERE key_hash = :key_hash"),
+            {"key_hash": key_hash},
+        ).fetchone()
+        if row is None:
+            return None
+        return row[0]

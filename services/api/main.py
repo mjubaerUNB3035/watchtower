@@ -4,6 +4,8 @@
 
 import os
 import base64, hashlib, hmac, json, time
+
+import httpx
 # Client End Import
 from fastapi.responses import JSONResponse
 from fastapi import FastAPI, HTTPException, Request
@@ -255,12 +257,20 @@ class EventIn(BaseModel):
 # Device ingest
 @app.post("/ingest")
 def ingest(events: list[EventIn], request: Request):
-    key = request.headers.get("x-device-key")
-    if not key or key != os.getenv("DEVICE_KEY"):
-        return JSONResponse(status_code=403, content={"detail": "bad device key"})
+    # save a batch of device events, then run detection
+    # the auth service says whose key this is, events are stamped with that owner
+    device_key = request.headers.get("x-device-key", "")
+    auth_url = os.getenv("AUTH_SERVICE_URL", "http://127.0.0.1:8002")
+    try:
+        answer = httpx.post(f"{auth_url}/device-keys/resolve", json={"device_key": device_key}, timeout=60)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="auth service did not answer")
+    if answer.status_code != 200:
+        raise HTTPException(status_code=403, detail="bad device key")
+    owner_id = answer.json()["owner_id"]
     saved = 0
     for event in events:
-        insert_event(event.model_dump())
-        saved += 1
+        insert_event(event.model_dump(), owner_id=owner_id)
+        saved = saved + 1
     run_all()
     return {"saved": saved}
