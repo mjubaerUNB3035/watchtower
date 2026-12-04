@@ -261,6 +261,7 @@ def ingest(events: list[EventIn], request: Request):
     # the auth service says whose key this is, events are stamped with that owner
     device_key = request.headers.get("x-device-key", "")
     auth_url = os.getenv("AUTH_SERVICE_URL", "http://127.0.0.1:8002")
+    DEVICES_SERVICE_URL = os.getenv("DEVICES_SERVICE_URL", "http://127.0.0.1:8003")
     try:
         answer = httpx.post(f"{auth_url}/device-keys/resolve", json={"device_key": device_key}, timeout=60)
     except httpx.HTTPError:
@@ -269,8 +270,16 @@ def ingest(events: list[EventIn], request: Request):
         raise HTTPException(status_code=403, detail="bad device key")
     owner_id = answer.json()["owner_id"]
     saved = 0
+    hosts = []
     for event in events:
-        insert_event(event.model_dump(), owner_id=owner_id)
+        insert_event(event.model_dump(), owner_id)
         saved = saved + 1
+        if event.host not in hosts:
+            hosts.append(event.host)
+    for host in hosts:
+        try:
+            httpx.post(DEVICES_SERVICE_URL + "/register", json={"owner_id": owner_id, "host": host}, timeout=10)
+        except Exception:
+            pass
     run_all()
     return {"saved": saved}
