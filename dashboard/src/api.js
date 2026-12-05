@@ -150,3 +150,18 @@ export async function getDevices() {
     }
     return res.json();
 }
+
+// sign up at the auth service, save the token, return the account
+export async function signup(email, password) {
+    const res = await fetch(`${AUTH}/signup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email, password: password }),
+    });
+    if (!res.ok) {
+        throw new Error(`signup failed: API ${res.status}`);
+    }
+    const data = await res.json();
+    localStorage.setItem("wt_token", data.token);
+    return data;
+}
