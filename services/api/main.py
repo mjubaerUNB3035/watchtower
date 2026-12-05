@@ -223,11 +223,11 @@ def scans():
 
 # Phishing reports
 @app.get("/phishing")
-def phishing():
-    return list_phishing_reports()
+def phishing(request: Request):
+    return list_phishing_reports(client_owner(request))
 
 @app.get("/intel")
-def intel():
+def intel(request: Request):
     return list_intel()
 
 # Updates

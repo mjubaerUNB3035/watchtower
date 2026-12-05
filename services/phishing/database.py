@@ -1,4 +1,4 @@
-# database.py
+# phishing/database.py
 
 import json
 import os
@@ -35,6 +35,7 @@ def create_table():
         "confidence INTEGER, "
         "summary TEXT, "
         "status TEXT NOT NULL DEFAULT 'new', "
+        "owner_id INTEGER, "
         "created_at TIMESTAMPTZ NOT NULL DEFAULT now()"
         ")"
     )
@@ -42,19 +43,23 @@ def create_table():
         "ALTER TABLE phishing_reports "
         "ADD COLUMN IF NOT EXISTS message_id TEXT"
     )
+    alter_owner = text(
+        "ALTER TABLE phishing_reports "
+        "ADD COLUMN IF NOT EXISTS owner_id INTEGER"
+    )
     with engine.begin() as conn:
         conn.execute(sql)
         conn.execute(alter)
-
+        conn.execute(alter_owner)
 
 # Save report
-def save_report(email, findings):
+def save_report(email, findings, owner_id=None):
     sql = text(
         "INSERT INTO phishing_reports "
-        "(sender, sender_name, subject, links, attachments, findings, message_id) "
+        "(sender, sender_name, subject, links, attachments, findings, message_id, owner_id) "
         "VALUES (:sender, :sender_name, :subject, "
         "CAST(:links AS JSONB), CAST(:attachments AS JSONB), "
-        "CAST(:findings AS JSONB), :message_id) "
+        "CAST(:findings AS JSONB), :message_id, :owner_id) "
         "RETURNING id"
     )
     values = {
@@ -65,6 +70,7 @@ def save_report(email, findings):
         "attachments": json.dumps(email["attachments"]),
         "findings": json.dumps(findings),
         "message_id": email.get("message_id", ""),
+        "owner_id": owner_id,
     }
     with engine.begin() as conn:
         row = conn.execute(sql, values).fetchone()
