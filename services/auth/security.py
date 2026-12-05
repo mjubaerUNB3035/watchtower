@@ -37,13 +37,12 @@ def _sign(body: bytes) -> str:
 
 
 # make a login token for one user
-def make_token(user_id: int) -> str:
-    payload = {"user_id": user_id, "exp": int(time.time()) + TOKEN_TTL}
+def make_token(user_id: int, role: str) -> str:
+    payload = {"user_id": user_id, "role": role, "exp": int(time.time()) + TOKEN_TTL}
     body = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
     return body + "." + _sign(body.encode())
 
-
-# read a login token, user id or None
+# read a login token, its payload or None
 def read_token(token: str):
     try:
         body, signature = token.split(".")
@@ -52,6 +51,6 @@ def read_token(token: str):
         payload = json.loads(base64.urlsafe_b64decode(body.encode()))
         if payload["exp"] < int(time.time()):
             return None
-        return payload["user_id"]
+        return payload
     except Exception:
         return None
