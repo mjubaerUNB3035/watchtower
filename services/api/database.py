@@ -328,11 +328,17 @@ def latest_scan_results():
         )
     return results
 
-# list phishing reports
-def list_phishing_reports():
+def list_phishing_reports(owner_id=None):
     sql = text("SELECT * FROM phishing_reports ORDER BY id DESC")
+    values = {}
+    if owner_id is not None:
+        sql = text(
+            "SELECT * FROM phishing_reports "
+            "WHERE owner_id = :owner_id ORDER BY id DESC"
+        )
+        values = {"owner_id": owner_id}
     with engine.connect() as conn:
-        rows = conn.execute(sql).mappings()
+        rows = conn.execute(sql, values).mappings()
         reports = []
         for row in rows:
             reports.append(dict(row))
@@ -359,3 +365,8 @@ def insert_event(event: dict, owner_id=None) -> int:
 def add_owner_column() -> None:
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE events ADD COLUMN IF NOT EXISTS owner_id INTEGER"))
+
+# Add owner column to phishing reports
+def add_phishing_owner_column() -> None:
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE phishing_reports ADD COLUMN IF NOT EXISTS owner_id INTEGER"))
