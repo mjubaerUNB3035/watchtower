@@ -61,6 +61,8 @@ app.add_middleware(
 # Demo lock
 @app.middleware("http")
 async def demo_lock(request: Request, call_next):
+    if request.method == "OPTIONS":
+        return await call_next(request)
     if os.getenv("DEMO_READ_ONLY") and request.method != "GET" and request.url.path != "/ingest":
         return JSONResponse(status_code=403, content={"detail": "read only demo"})
     return await call_next(request)
