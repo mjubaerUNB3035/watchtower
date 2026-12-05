@@ -55,8 +55,8 @@ export default function App() {
         setPage("overview");
     }
 
-    // the login page stands alone, no sidebar
-    if (page === "login") {
+    // no token saved: the login page is the front door
+    if (!signedIn) {
         return (
             <div className="min-h-screen bg-slate-950 text-slate-100">
                 <Login onLogin={handleLogin} />
