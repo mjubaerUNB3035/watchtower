@@ -7,8 +7,27 @@
 // hosted api url from the build environment wins, local address otherwise
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8001";
 
+// auth service and devices service addresses
+const AUTH = import.meta.env.VITE_AUTH_URL || "http://127.0.0.1:8002";
+const DEVICES = import.meta.env.VITE_DEVICES_URL || "http://127.0.0.1:8003";
+
+// the saved login token, or null
+export function getToken() {
+    return localStorage.getItem("wt_token");
+}
+
+// headers for one call, with the login token when there is one
+function authHeaders() {
+    const headers = { "Content-Type": "application/json" };
+    const token = getToken();
+    if (token) {
+        headers["Authorization"] = "Bearer " + token;
+    }
+    return headers;
+}
+
 async function getJson(path) {
-    const res = await fetch(API + path);
+    const res = await fetch(API + path, { headers: authHeaders() });
     if (!res.ok) {
         throw new Error(`API ${res.status} on ${path}`);
     }
@@ -101,4 +120,33 @@ export function getIntel() {
 //
 export function getUpdates() {
     return getJson("/updates");
+}
+
+// log in at the auth service, save the token, return the account
+export async function login(email, password) {
+    const res = await fetch(`${AUTH}/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email, password: password }),
+    });
+    if (!res.ok) {
+        throw new Error(`login failed: API ${res.status}`);
+    }
+    const data = await res.json();
+    localStorage.setItem("wt_token", data.token);
+    return data;
+}
+
+// log out, drop the saved token
+export function logout() {
+    localStorage.removeItem("wt_token");
+}
+
+// this account's devices, from the devices service
+export async function getDevices() {
+    const res = await fetch(`${DEVICES}/devices`, { headers: authHeaders() });
+    if (!res.ok) {
+        throw new Error(`API ${res.status} on /devices`);
+    }
+    return res.json();
 }
