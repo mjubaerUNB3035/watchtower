@@ -9,6 +9,9 @@ import Scanner from "./pages/Scanner";
 import Phishing from "./pages/Phishing";
 import Intel from "./pages/Intel";
 import Updates from "./pages/Updates";
+import Devices from "./pages/Devices";
+import Login from "./pages/Login";
+import { getToken, logout } from "./api";
 
 
 
@@ -19,6 +22,7 @@ const PAGES = [
     { id: "incidents", label: "Incidents" },
     { id: "shift", label: "Shift log" },
     { id: "hosts", label: "Hosts and users" },
+    { id: "devices", label: "Devices" },
     { id: "scanner", label: "Scanner" },
     { id: "phishing", label: "Phishing" },
     { id: "intel", label: "Intel" },
@@ -29,11 +33,35 @@ export default function App() {
     // current page, and the alert opened from the queue
     const [page, setPage] = useState("overview");
     const [selectedAlert, setSelectedAlert] = useState(null);
+    // signed in when a login token is saved
+    const [signedIn, setSignedIn] = useState(!!getToken());
 
     // open one alert in the detail page
     function openAlert(id) {
         setSelectedAlert(id);
         setPage("detail");
+    }
+
+    // after a good login, open the overview with the token in place
+    function handleLogin() {
+        setSignedIn(true);
+        setPage("overview");
+    }
+
+    // sign out, drop the token, back to the open view
+    function handleLogout() {
+        logout();
+        setSignedIn(false);
+        setPage("overview");
+    }
+
+    // the login page stands alone, no sidebar
+    if (page === "login") {
+        return (
+            <div className="min-h-screen bg-slate-950 text-slate-100">
+                <Login onLogin={handleLogin} />
+            </div>
+        );
     }
 
     return (
@@ -54,6 +82,21 @@ export default function App() {
                         </button>
                     ))}
                 </nav>
+                {signedIn ? (
+                    <button
+                        onClick={handleLogout}
+                        className="mt-6 block w-full rounded px-3 py-2 text-left hover:bg-slate-900"
+                    >
+                        Sign out
+                    </button>
+                ) : (
+                    <button
+                        onClick={() => setPage("login")}
+                        className="mt-6 block w-full rounded px-3 py-2 text-left hover:bg-slate-900"
+                    >
+                        Sign in
+                    </button>
+                )}
             </aside>
             <main className="flex-1 p-6">
                 {/* overview page */}
@@ -73,6 +116,8 @@ export default function App() {
                 {page === "shift" && <ShiftLog />}
                 {/* hosts and users page */}
                 {page === "hosts" && <Hosts />}
+                {/* devices page */}
+                {page === "devices" && <Devices />}
                 {/* scanner page */}
                 {page === "scanner" && <Scanner />}
                 {/* phishing page */}
