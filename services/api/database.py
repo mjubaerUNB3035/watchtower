@@ -177,26 +177,47 @@ def create_incident(alert):
     return dict(row)
 
 
-def list_incidents():
-    # all incidents from incidents, joined with alerts
+def list_incidents(owner_id=None):
+    # incidents from incidents, joined with alerts
+    # with an owner, only incidents whose alert events carry that owner
+    where = ""
+    params = {}
+    if owner_id is not None:
+        where = (
+            "WHERE EXISTS (SELECT 1 FROM events e "
+            "WHERE e.id = ANY(a.event_ids) AND e.owner_id = :owner_id) "
+        )
+        params = {"owner_id": owner_id}
     sql = text(
         "SELECT i.id, i.alert_id, i.created_at, i.title, i.status, "
         "i.notes, i.closed_at, a.rule_name, a.severity, a.source_ip "
-        "FROM incidents i JOIN alerts a ON a.id = i.alert_id ORDER BY i.id"
+        "FROM incidents i JOIN alerts a ON a.id = i.alert_id "
+        + where
+        + "ORDER BY i.id"
     )
     with engine.connect() as conn:
-        rows = conn.execute(sql).mappings().all()
+        rows = conn.execute(sql, params).mappings().all()
     return [dict(row) for row in rows]
 
 
-def get_incident(incident_id):
+def get_incident(incident_id, owner_id=None):
     # one incident from incidents, or none
+    # with an owner, only when its alert events carry that owner
+    owner_sql = ""
+    params = {"incident_id": incident_id}
+    if owner_id is not None:
+        owner_sql = (
+            " AND EXISTS (SELECT 1 FROM alerts a JOIN events e "
+            "ON e.id = ANY(a.event_ids) "
+            "WHERE a.id = incidents.alert_id AND e.owner_id = :owner_id)"
+        )
+        params["owner_id"] = owner_id
     sql = text(
         "SELECT id, alert_id, created_at, title, status, notes, closed_at "
-        "FROM incidents WHERE id = :incident_id"
+        "FROM incidents WHERE id = :incident_id" + owner_sql
     )
     with engine.connect() as conn:
-        row = conn.execute(sql, {"incident_id": incident_id}).mappings().first()
+        row = conn.execute(sql, params).mappings().first()
     return dict(row) if row else None
 
 

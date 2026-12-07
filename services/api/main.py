@@ -161,9 +161,9 @@ INCIDENT_STATUSES = ("open", "investigating", "closed")
 
 
 @app.get("/incidents")
-def incidents_list():
-    # all incidents
-    return list_incidents()
+def incidents_list(request: Request):
+    # all incidents, or only the signed-in client's incidents
+    return list_incidents(client_owner(request))
 
 
 @app.post("/incidents")
@@ -182,9 +182,9 @@ def incidents_create(body: IncidentCreateIn):
 
 
 @app.get("/incidents/{incident_id}")
-def incidents_detail(incident_id: int):
+def incidents_detail(incident_id: int, request: Request):
     # one incident with its alert and events
-    incident = get_incident(incident_id)
+    incident = get_incident(incident_id, client_owner(request))
     if incident is None:
         raise HTTPException(status_code=404, detail="incident not found")
     detail = get_alert_detail(incident["alert_id"])
@@ -193,16 +193,16 @@ def incidents_detail(incident_id: int):
 
 
 @app.patch("/incidents/{incident_id}")
-def incidents_update(incident_id: int, body: IncidentUpdateIn):
+def incidents_update(incident_id: int, body: IncidentUpdateIn, request: Request):
     # update incident status and notes
     if body.status not in INCIDENT_STATUSES:
         raise HTTPException(status_code=400, detail="invalid status")
-    incident = get_incident(incident_id)
+    incident = get_incident(incident_id, client_owner(request))
     if incident is None:
         raise HTTPException(status_code=404, detail="incident not found")
     notes = body.notes if body.notes is not None else incident["notes"]
     update_incident(incident_id, body.status, notes)
-    return get_incident(incident_id)
+    return get_incident(incident_id, client_owner(request))
 
 @app.get("/shift-log")
 def shift_log(hours: int = 24):
