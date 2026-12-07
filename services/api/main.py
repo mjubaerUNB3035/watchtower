@@ -205,11 +205,11 @@ def incidents_update(incident_id: int, body: IncidentUpdateIn, request: Request)
     return get_incident(incident_id, client_owner(request))
 
 @app.get("/shift-log")
-def shift_log(hours: int = 24):
+def shift_log(request: Request, hours: int = 24):
     # shift summary for the last N hours
     if hours < 1 or hours > 168:
         raise HTTPException(status_code=400, detail="hours must be 1 to 168")
-    return shift_summary(hours)
+    return shift_summary(hours, client_owner(request))
 
 @app.get("/hosts")
 def hosts():
