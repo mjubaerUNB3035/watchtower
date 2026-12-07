@@ -236,13 +236,24 @@ def update_incident(incident_id, status, notes):
 
 # shift log
 
-def shift_summary(hours):
+def shift_summary(hours, owner_id=None):
     # live summary for the last N hours, nothing stored
+    # with an owner, only that owner's events, alerts, reviews, and incidents
     since_sql = "now() - INTERVAL '1 hour' * :hours"
     params = {"hours": hours}
+    owner_event = ""
+    owner_alert = ""
+    owner_verdict = ""
+    owner_incident = ""
+    if owner_id is not None:
+        params["owner_id"] = owner_id
+        owner_event = " AND owner_id = :owner_id"
+        owner_alert = " AND EXISTS (SELECT 1 FROM events e WHERE e.id = ANY(a.event_ids) AND e.owner_id = :owner_id)"
+        owner_verdict = " AND EXISTS (SELECT 1 FROM alerts a JOIN events e ON e.id = ANY(a.event_ids) WHERE a.id = v.alert_id AND e.owner_id = :owner_id)"
+        owner_incident = " AND EXISTS (SELECT 1 FROM events e WHERE e.id = ANY(a.event_ids) AND e.owner_id = :owner_id)"
     with engine.connect() as conn:
         events_count = conn.execute(
-            text(f"SELECT COUNT(*) FROM events WHERE event_time >= {since_sql}"),
+            text(f"SELECT COUNT(*) FROM events WHERE event_time >= {since_sql}{owner_event}"),
             params,
         ).scalar_one()
         alerts = conn.execute(
@@ -254,33 +265,40 @@ def shift_summary(hours):
                 "SELECT verdict, human_verdict, status FROM triage_verdicts "
                 "WHERE alert_id = a.id ORDER BY id DESC LIMIT 1"
                 ") v ON true "
-                f"WHERE a.created_at >= {since_sql} ORDER BY a.id"
+                f"WHERE a.created_at >= {since_sql}{owner_alert} ORDER BY a.id"
             ),
             params,
         ).mappings().all()
         reviews = conn.execute(
             text(
-                "SELECT id, alert_id, verdict, human_verdict, status, "
-                "reviewed_at FROM triage_verdicts "
-                f"WHERE reviewed_at >= {since_sql} ORDER BY id"
+                "SELECT v.id, v.alert_id, v.verdict, v.human_verdict, v.status, "
+                "v.reviewed_at FROM triage_verdicts v "
+                f"WHERE v.reviewed_at >= {since_sql}{owner_verdict} ORDER BY v.id"
             ),
             params,
         ).mappings().all()
         incidents = conn.execute(
             text(
-                "SELECT id, alert_id, title, status, created_at "
-                f"FROM incidents WHERE created_at >= {since_sql} ORDER BY id"
+                "SELECT i.id, i.alert_id, i.title, i.status, i.created_at "
+                "FROM incidents i JOIN alerts a ON a.id = i.alert_id "
+                f"WHERE i.created_at >= {since_sql}{owner_incident} ORDER BY i.id"
             ),
             params,
         ).mappings().all()
         open_incidents = conn.execute(
-            text("SELECT COUNT(*) FROM incidents WHERE status <> 'closed'")
+            text(
+                "SELECT COUNT(*) FROM incidents i "
+                "JOIN alerts a ON a.id = i.alert_id "
+                f"WHERE i.status <> 'closed'{owner_incident}"
+            ),
+            params,
         ).scalar_one()
         pending = conn.execute(
             text(
-                "SELECT COUNT(*) FROM triage_verdicts "
-                "WHERE status = 'pending'"
-            )
+                "SELECT COUNT(*) FROM triage_verdicts v "
+                f"WHERE v.status = 'pending'{owner_verdict}"
+            ),
+            params,
         ).scalar_one()
     return {
         "hours": hours,
