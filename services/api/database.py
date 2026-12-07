@@ -327,17 +327,22 @@ def list_users():
         ).mappings().all()
     return [dict(r) for r in rows]
 
-def latest_scan_results():
+def latest_scan_results(owner_id=None):
     # latest scan result for each host
-    sql = """
+    # with an owner, only that owner's scans
+    where = ""
+    params = {}
+    if owner_id is not None:
+        where = "WHERE owner_id = :owner_id"
+        params = {"owner_id": owner_id}
+    sql = f"""
         SELECT DISTINCT ON (host) host, open_ports, scanned_at
         FROM scan_results
+        {where}
         ORDER BY host, scanned_at DESC
     """
     with engine.connect() as conn:
-
-
-        rows = conn.execute(text(sql)).mappings().all()
+        rows = conn.execute(text(sql), params).mappings().all()
     results = []
     for row in rows:
         results.append(
@@ -391,3 +396,8 @@ def add_owner_column() -> None:
 def add_phishing_owner_column() -> None:
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE phishing_reports ADD COLUMN IF NOT EXISTS owner_id INTEGER"))
+
+# Add owner column to scan results
+def add_scan_owner_column() -> None:
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE scan_results ADD COLUMN IF NOT EXISTS owner_id INTEGER"))
