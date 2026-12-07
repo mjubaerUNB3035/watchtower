@@ -217,9 +217,9 @@ def hosts():
     return {"hosts": list_hosts(), "users": list_users()}
 
 @app.get("/scans")
-def scans():
-    # latest scan result for each host
-    return latest_scan_results()
+def scans(request: Request):
+    # latest scan result for each host, or only the signed-in client's scans
+    return latest_scan_results(client_owner(request))
 
 # Phishing reports
 @app.get("/phishing")
