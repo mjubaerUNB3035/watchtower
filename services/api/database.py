@@ -311,8 +311,11 @@ def shift_summary(hours, owner_id=None):
     }
 # hosts and users
 
-def list_hosts():
+def list_hosts(owner_id=None):
     # per host counts from events
+    # with an owner, only that owner's events
+    where = "WHERE owner_id = :owner_id" if owner_id is not None else ""
+    params = {"owner_id": owner_id} if owner_id is not None else {}
     with engine.connect() as conn:
         rows = conn.execute(
             text(
@@ -322,14 +325,21 @@ def list_hosts():
                 "COUNT(DISTINCT username) AS users, "
                 "COUNT(DISTINCT source_ip) AS source_ips, "
                 "MIN(event_time) AS first_seen, MAX(event_time) AS last_seen "
-                "FROM events GROUP BY host ORDER BY host"
-            )
+                f"FROM events {where} GROUP BY host ORDER BY host"
+            ),
+            params,
         ).mappings().all()
     return [dict(r) for r in rows]
 
 
-def list_users():
+def list_users(owner_id=None):
     # per user counts from events
+    # with an owner, only that owner's events
+    where = "WHERE username IS NOT NULL"
+    params = {}
+    if owner_id is not None:
+        where = where + " AND owner_id = :owner_id"
+        params = {"owner_id": owner_id}
     with engine.connect() as conn:
         rows = conn.execute(
             text(
@@ -339,9 +349,10 @@ def list_users():
                 "COUNT(DISTINCT source_ip) AS source_ips, "
                 "COUNT(DISTINCT host) AS hosts, "
                 "MIN(event_time) AS first_seen, MAX(event_time) AS last_seen "
-                "FROM events WHERE username IS NOT NULL "
+                f"FROM events {where} "
                 "GROUP BY username ORDER BY username"
-            )
+            ),
+            params,
         ).mappings().all()
     return [dict(r) for r in rows]
 

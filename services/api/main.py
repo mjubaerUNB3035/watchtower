@@ -211,10 +211,6 @@ def shift_log(request: Request, hours: int = 24):
         raise HTTPException(status_code=400, detail="hours must be 1 to 168")
     return shift_summary(hours, client_owner(request))
 
-@app.get("/hosts")
-def hosts():
-    # hosts and users lists from events
-    return {"hosts": list_hosts(), "users": list_users()}
 
 @app.get("/scans")
 def scans(request: Request):
@@ -234,6 +230,11 @@ def intel(request: Request):
 @app.get("/updates")
 def get_updates():
     return UPDATES
+
+@app.get("/hosts")
+def hosts(request: Request):
+    # hosts and users lists from events, or only the signed-in client's
+    return {"hosts": list_hosts(client_owner(request)), "users": list_users(client_owner(request))}
 
 # client Door
 # Event in
