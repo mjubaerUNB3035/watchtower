@@ -129,15 +129,15 @@ def alerts(request: Request):
     # all alerts, each with its latest verdict
     return list_alerts(client_owner(request))
 
+
 @app.get("/alerts/{alert_id}")
-def alert_detail(alert_id: int):
+def alert_detail(alert_id: int, request: Request):
     # one alert detail with its incident, 404 if not found
-    detail = get_alert_detail(alert_id)
+    detail = get_alert_detail(alert_id, client_owner(request))
     if detail is None:
         raise HTTPException(status_code=404, detail="alert not found")
     detail["incident"] = get_incident_for_alert(alert_id)
     return detail
-
 
 @app.post("/verdicts/{verdict_id}/review")
 def review(verdict_id: int, body: ReviewIn):
