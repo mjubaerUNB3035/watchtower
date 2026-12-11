@@ -71,17 +71,23 @@ def list_alerts(owner_id=None):
     return [dict(row) for row in rows]
 
 
-def get_alert_detail(alert_id):
+def get_alert_detail(alert_id, owner_id=None):
     # one alert from alerts, with latest verdict and its events
+    # with an owner, only when its events carry that owner
+    where = "WHERE a.id = :alert_id"
+    params = {"alert_id": alert_id}
+    if owner_id is not None:
+        where = where + " AND EXISTS (SELECT 1 FROM events e WHERE e.id = ANY(a.event_ids) AND e.owner_id = :owner_id)"
+        params["owner_id"] = owner_id
     sql = f"""
         SELECT {ALERT_COLUMNS}
         FROM alerts a
         {LATEST_VERDICT}
-        WHERE a.id = :alert_id
+        {where}
     """
     with engine.connect() as connection:
         row = connection.execute(
-            text(sql), {"alert_id": alert_id}
+            text(sql), params
         ).mappings().one_or_none()
     if row is None:
         return None
@@ -99,7 +105,6 @@ def get_alert_detail(alert_id):
         ).mappings().all()
     alert["events"] = [dict(r) for r in rows]
     return alert
-
 
 # overview
 def overview_counts(owner_id=None):
