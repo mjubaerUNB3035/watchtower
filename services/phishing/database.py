@@ -8,7 +8,18 @@ from sqlalchemy import create_engine, text
 
 load_dotenv()
 
-DATABASE_URL = (
+# Dev database
+# DATABASE_URL = (
+#     "postgresql+psycopg://"
+#     + os.getenv("POSTGRES_USER")
+#     + ":"
+#     + os.getenv("POSTGRES_PASSWORD")
+#     + "@localhost:5433/"
+#     + os.getenv("POSTGRES_DB")
+# )
+
+# Client End database: hosted url wins, local otherwise
+DATABASE_URL = os.getenv("HOSTED_DATABASE_URL") or (
     "postgresql+psycopg://"
     + os.getenv("POSTGRES_USER")
     + ":"
@@ -16,6 +27,7 @@ DATABASE_URL = (
     + "@localhost:5433/"
     + os.getenv("POSTGRES_DB")
 )
+DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
 
 engine = create_engine(DATABASE_URL)
 
