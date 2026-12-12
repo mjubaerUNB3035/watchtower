@@ -10,6 +10,7 @@ const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8001";
 // auth service and devices service addresses
 const AUTH = import.meta.env.VITE_AUTH_URL || "http://127.0.0.1:8002";
 const DEVICES = import.meta.env.VITE_DEVICES_URL || "http://127.0.0.1:8003";
+const PHISHING = import.meta.env.VITE_PHISHING_URL || "http://127.0.0.1:8004";
 
 // the saved login token, or null
 export function getToken() {
@@ -110,6 +111,19 @@ export function getScans() {
 // Phishing
 export function getPhishing() {
     return getJson("/phishing");
+}
+
+// check the connected mailbox now, at the phishing service
+export async function checkPhishing() {
+    const res = await fetch(`${PHISHING}/check`, {
+        method: "POST",
+        headers: authHeaders(),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+        throw new Error(data.detail || `check failed: API ${res.status}`);
+    }
+    return data;
 }
 
 //Intel
