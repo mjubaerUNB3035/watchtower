@@ -1,3 +1,4 @@
+// dashboard/src/App.jsx
 import { useState } from "react";
 import Overview from "./pages/overview";
 import AlertDetail from "./pages/AlertDetail";
@@ -11,11 +12,21 @@ import Intel from "./pages/Intel";
 import Updates from "./pages/Updates";
 import Devices from "./pages/Devices";
 import Login from "./pages/Login";
+import SimpleHome from "./pages/SimpleHome";
+import ConnectDevice from "./pages/ConnectDevice";
+import WebsiteChecker from "./pages/WebsiteChecker";
 import { getToken, logout } from "./api";
 
+// simple pages
+const SIMPLE_PAGES = [
+    { id: "home", label: "Home" },
+    { id: "phishing", label: "Phishing" },
+    { id: "checker", label: "Website checker" },
+    { id: "devices", label: "Devices" },
+    { id: "connect", label: "Connect a device" },
+];
 
-
-// sidebar pages
+// analyst pages
 const PAGES = [
     { id: "overview", label: "Overview" },
     { id: "queue", label: "Alert queue" },
@@ -30,11 +41,22 @@ const PAGES = [
 ];
 
 export default function App() {
+    // view: simple for clients, analyst for soc work
+    const [view, setView] = useState(
+        localStorage.getItem("wt_view") || "simple"
+    );
     // current page, and the alert opened from the queue
-    const [page, setPage] = useState("overview");
+    const [page, setPage] = useState("home");
     const [selectedAlert, setSelectedAlert] = useState(null);
     // signed in when a login token is saved
     const [signedIn, setSignedIn] = useState(!!getToken());
+
+    // switch view, land on its first page
+    function switchView(nextView) {
+        setView(nextView);
+        localStorage.setItem("wt_view", nextView);
+        setPage(nextView === "simple" ? "home" : "overview");
+    }
 
     // open one alert in the detail page
     function openAlert(id) {
@@ -42,17 +64,17 @@ export default function App() {
         setPage("detail");
     }
 
-    // after a good login, open the overview with the token in place
+    // after a good login, open the simple home
     function handleLogin() {
         setSignedIn(true);
-        setPage("overview");
+        switchView("simple");
     }
 
-    // sign out, drop the token, back to the open view
+    // sign out, drop the token
     function handleLogout() {
         logout();
         setSignedIn(false);
-        setPage("overview");
+        setPage("home");
     }
 
     // no token saved: the login page is the front door
@@ -64,16 +86,41 @@ export default function App() {
         );
     }
 
+    const navPages = view === "simple" ? SIMPLE_PAGES : PAGES;
+
     return (
-        <div className="flex min-h-screen bg-slate-950 text-slate-100">
-            <aside className="w-56 shrink-0 border-r border-slate-800 p-4">
-                <h1 className="mb-6 text-xl font-bold">WatchTower</h1>
-                <nav className="space-y-1">
-                    {PAGES.map((p) => (
+        <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100 md:flex-row">
+            <aside className="shrink-0 border-b border-slate-800 p-4 md:w-56 md:border-b-0 md:border-r">
+                <div className="mb-4 flex items-center justify-between gap-3 md:block">
+                    <h1 className="text-xl font-bold">WatchTower</h1>
+                    {/* simple analyst toggle */}
+                    <div className="flex overflow-hidden rounded-full border border-slate-700 md:mt-4">
+                        <button
+                            onClick={() => switchView("simple")}
+                            className={`px-3 py-1 text-sm ${view === "simple"
+                                ? "bg-slate-100 font-semibold text-slate-950"
+                                : "hover:bg-slate-900"
+                                }`}
+                        >
+                            Simple
+                        </button>
+                        <button
+                            onClick={() => switchView("analyst")}
+                            className={`px-3 py-1 text-sm ${view === "analyst"
+                                ? "bg-slate-100 font-semibold text-slate-950"
+                                : "hover:bg-slate-900"
+                                }`}
+                        >
+                            Analyst
+                        </button>
+                    </div>
+                </div>
+                <nav className="flex gap-1 overflow-x-auto md:block md:space-y-1">
+                    {navPages.map((p) => (
                         <button
                             key={p.id}
                             onClick={() => setPage(p.id)}
-                            className={`block w-full rounded px-3 py-2 text-left ${page === p.id
+                            className={`whitespace-nowrap rounded px-3 py-2 text-left md:block md:w-full ${page === p.id
                                 ? "bg-slate-800 font-semibold"
                                 : "hover:bg-slate-900"
                                 }`}
@@ -81,24 +128,21 @@ export default function App() {
                             {p.label}
                         </button>
                     ))}
-                </nav>
-                {signedIn ? (
                     <button
                         onClick={handleLogout}
-                        className="mt-6 block w-full rounded px-3 py-2 text-left hover:bg-slate-900"
+                        className="whitespace-nowrap rounded px-3 py-2 text-left hover:bg-slate-900 md:mt-6 md:block md:w-full"
                     >
                         Sign out
                     </button>
-                ) : (
-                    <button
-                        onClick={() => setPage("login")}
-                        className="mt-6 block w-full rounded px-3 py-2 text-left hover:bg-slate-900"
-                    >
-                        Sign in
-                    </button>
-                )}
+                </nav>
             </aside>
-            <main className="flex-1 p-6">
+            <main className="flex-1 p-4 md:p-6">
+                {/* simple home page */}
+                {page === "home" && <SimpleHome onNavigate={setPage} />}
+                {/* website checker page */}
+                {page === "checker" && <WebsiteChecker />}
+                {/* connect a device page */}
+                {page === "connect" && <ConnectDevice />}
                 {/* overview page */}
                 {page === "overview" && <Overview />}
                 {/* alert queue page */}
