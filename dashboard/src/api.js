@@ -1,24 +1,17 @@
-// src/api.js
-// Dashboard API client (port 8001).
-
-// Dev api
-//const API = "http://127.0.0.1:8001";
-
-// hosted api url from the build environment wins, local address otherwise
+// dashboard/src/api.js
 const API = import.meta.env.VITE_API_URL || "http://127.0.0.1:8001";
-
-// auth service and devices service addresses
 const AUTH = import.meta.env.VITE_AUTH_URL || "http://127.0.0.1:8002";
 const DEVICES = import.meta.env.VITE_DEVICES_URL || "http://127.0.0.1:8003";
 const PHISHING = import.meta.env.VITE_PHISHING_URL || "http://127.0.0.1:8004";
+const CHECKER = import.meta.env.VITE_CHECKER_URL || "http://127.0.0.1:8005";
 
-// the saved login token, or null
+// token
 export function getToken() {
     return localStorage.getItem("wt_token");
 }
 
-// headers for one call, with the login token when there is one
-function authHeaders() {
+// headers
+export function authHeaders() {
     const headers = { "Content-Type": "application/json" };
     const token = getToken();
     if (token) {
@@ -27,155 +20,190 @@ function authHeaders() {
     return headers;
 }
 
-async function getJson(path) {
-    const res = await fetch(API + path, { headers: authHeaders() });
-    if (!res.ok) {
-        throw new Error(`API ${res.status} on ${path}`);
+// get json
+async function getJson(url) {
+    const response = await fetch(url, { headers: authHeaders() });
+    if (!response.ok) {
+        throw new Error("request failed: " + response.status);
     }
-    return res.json();
+    return response.json();
 }
 
-export function getOverview() {
-    return getJson("/overview");
-}
-
-export function getAlerts() {
-    return getJson("/alerts");
-}
-
-export function getAlert(id) {
-    return getJson(`/alerts/${id}`);
-}
-
-export async function reviewVerdict(verdictId, decision, humanVerdict) {
-    const res = await fetch(`${API}/verdicts/${verdictId}/review`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            decision: decision,
-            human_verdict: humanVerdict ?? null,
-        }),
-    });
-    if (!res.ok) {
-        throw new Error(`review failed: API ${res.status}`);
-    }
-    return res.json();
-}
-export function getIncidents() {
-    return getJson("/incidents");
-}
-
-export function getIncident(id) {
-    return getJson(`/incidents/${id}`);
-}
-
-export async function createIncident(alertId) {
-    const res = await fetch(`${API}/incidents`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ alert_id: alertId }),
-    });
-    if (!res.ok) {
-        throw new Error(`create incident failed: API ${res.status}`);
-    }
-    return res.json();
-}
-
-export async function updateIncident(id, status, notes) {
-    const res = await fetch(`${API}/incidents/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: status, notes: notes ?? null }),
-    });
-    if (!res.ok) {
-        throw new Error(`update incident failed: API ${res.status}`);
-    }
-    return res.json();
-}
-
-// shift summary for a window in hours
-export function getShiftLog(hours) {
-    return getJson(`/shift-log?hours=${hours}`);
-}
-
-// hosts and users summary
-export function getHosts() {
-    return getJson("/hosts");
-}
-
-// Scan
-export function getScans() {
-    return getJson("/scans");
-}
-
-// Phishing
-export function getPhishing() {
-    return getJson("/phishing");
-}
-
-// check the connected mailbox now, at the phishing service
-export async function checkPhishing() {
-    const res = await fetch(`${PHISHING}/check`, {
-        method: "POST",
+// send json
+async function sendJson(url, method, body) {
+    const response = await fetch(url, {
+        method: method,
         headers: authHeaders(),
+        body: JSON.stringify(body),
     });
-    const data = await res.json();
-    if (!res.ok) {
-        throw new Error(data.detail || `check failed: API ${res.status}`);
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.detail || "request failed: " + response.status);
     }
     return data;
 }
 
-//Intel
+// overview
+export function getOverview() {
+    return getJson(API + "/overview");
+}
+
+// alerts
+export function getAlerts() {
+    return getJson(API + "/alerts");
+}
+
+// alert detail
+export function getAlert(id) {
+    return getJson(API + "/alerts/" + id);
+}
+export const getAlertDetail = getAlert;
+
+// review verdict
+export function reviewVerdict(verdictId, decision, correction) {
+    return sendJson(API + "/verdicts/" + verdictId + "/review", "POST", {
+        decision: decision,
+        status: decision,
+        correction: correction || null,
+        corrected_verdict: correction || null,
+    });
+}
+
+// incidents
+export function getIncidents() {
+    return getJson(API + "/incidents");
+}
+
+// one incident
+export function getIncident(id) {
+    return getJson(API + "/incidents/" + id);
+}
+
+// create incident
+export function createIncident(alertId) {
+    return sendJson(API + "/incidents", "POST", { alert_id: alertId });
+}
+
+// update incident
+export function updateIncident(id, status, notes) {
+    return sendJson(API + "/incidents/" + id, "PATCH", {
+        status: status,
+        notes: notes,
+    });
+}
+
+// shift log
+export function getShiftLog(hours) {
+    return getJson(API + "/shift-log?hours=" + (hours || 24));
+}
+
+// hosts and users
+export function getHosts() {
+    return getJson(API + "/hosts");
+}
+
+// scans
+export function getScans() {
+    return getJson(API + "/scans");
+}
+export const getScanner = getScans;
+
+// phishing list
+export function getPhishing() {
+    return getJson(API + "/phishing");
+}
+
+// intel
 export function getIntel() {
-    return getJson("/intel");
+    return getJson(API + "/intel");
 }
 
-//
+// updates
 export function getUpdates() {
-    return getJson("/updates");
+    return getJson(API + "/updates");
 }
 
-// log in at the auth service, save the token, return the account
+// devices
+export function getDevices() {
+    return getJson(DEVICES + "/devices");
+}
+
+// current account
+export function getMe() {
+    return getJson(AUTH + "/me");
+}
+
+// login
 export async function login(email, password) {
-    const res = await fetch(`${AUTH}/login`, {
+    const response = await fetch(AUTH + "/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email, password: password }),
     });
-    if (!res.ok) {
-        throw new Error(`login failed: API ${res.status}`);
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.detail || "sign in failed");
     }
-    const data = await res.json();
     localStorage.setItem("wt_token", data.token);
     return data;
 }
 
-// log out, drop the saved token
+// signup
+export async function signup(email, password) {
+    const response = await fetch(AUTH + "/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email, password: password }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.detail || "sign up failed");
+    }
+    localStorage.setItem("wt_token", data.token);
+    return data;
+}
+
+// logout
 export function logout() {
     localStorage.removeItem("wt_token");
 }
 
-// this account's devices, from the devices service
-export async function getDevices() {
-    const res = await fetch(`${DEVICES}/devices`, { headers: authHeaders() });
-    if (!res.ok) {
-        throw new Error(`API ${res.status} on /devices`);
+// check phishing now
+export async function checkPhishing() {
+    const response = await fetch(PHISHING + "/check", {
+        method: "POST",
+        headers: authHeaders(),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.detail || "check failed");
     }
-    return res.json();
+    return data;
 }
 
-// sign up at the auth service, save the token, return the account
-export async function signup(email, password) {
-    const res = await fetch(`${AUTH}/signup`, {
+// create device key
+export async function createDeviceKey() {
+    const response = await fetch(AUTH + "/device-keys", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email, password: password }),
+        headers: authHeaders(),
     });
-    if (!res.ok) {
-        throw new Error(`signup failed: API ${res.status}`);
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.detail || "could not create key");
     }
-    const data = await res.json();
-    localStorage.setItem("wt_token", data.token);
+    return data.device_key;
+}
+
+// check one website
+export async function checkWebsite(url) {
+    const response = await fetch(CHECKER + "/check", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ url: url }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+        throw new Error(data.detail || "check failed");
+    }
     return data;
 }
