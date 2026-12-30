@@ -11,29 +11,33 @@ export default function SimpleHome({ onNavigate }) {
     const [errors, setErrors] = useState([]);
     const [loaded, setLoaded] = useState(false);
 
-    // load client info
+    // load client info together
     useEffect(() => {
         async function load() {
+            const results = await Promise.allSettled([
+                getMe(),
+                getDevices(),
+                getAlerts(),
+                getPhishing(),
+            ]);
             const problems = [];
-            try {
-                setAccount(await getMe());
-            } catch (error) {
-                problems.push("account: " + error.message);
+            const names = ["account", "devices", "alerts", "phishing"];
+            results.forEach((result, index) => {
+                if (result.status === "rejected") {
+                    problems.push(names[index] + ": " + result.reason.message);
+                }
+            });
+            if (results[0].status === "fulfilled") {
+                setAccount(results[0].value);
             }
-            try {
-                setDevices(await getDevices());
-            } catch (error) {
-                problems.push("devices: " + error.message);
+            if (results[1].status === "fulfilled") {
+                setDevices(results[1].value);
             }
-            try {
-                setAlerts(await getAlerts());
-            } catch (error) {
-                problems.push("alerts: " + error.message);
+            if (results[2].status === "fulfilled") {
+                setAlerts(results[2].value);
             }
-            try {
-                setPhishing(await getPhishing());
-            } catch (error) {
-                problems.push("phishing: " + error.message);
+            if (results[3].status === "fulfilled") {
+                setPhishing(results[3].value);
             }
             setErrors(problems);
             setLoaded(true);
@@ -59,13 +63,19 @@ export default function SimpleHome({ onNavigate }) {
                 <div className="mb-4 rounded-xl border border-red-900 bg-red-950 p-4 text-red-200">
                     <p className="font-semibold">Some info did not load:</p>
                     {errors.map((error) => (
-                        <p key={error} className="text-sm">{error}</p>
+                        <p key={error} className="text-sm">
+                            {error}
+                        </p>
                     ))}
                 </div>
             )}
 
             <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
-                {!loaded && <p className="text-slate-400">Loading...</p>}
+                {!loaded && (
+                    <p className="text-slate-400">
+                        Loading your protection status. First load can take a minute.
+                    </p>
+                )}
                 {loaded && nothingConnected && (
                     <div>
                         <h2 className="mb-1 text-xl font-semibold">
@@ -138,6 +148,12 @@ export default function SimpleHome({ onNavigate }) {
                         className="rounded-lg bg-blue-600 px-4 py-2 font-semibold hover:bg-blue-500"
                     >
                         Check my email
+                    </button>
+                    <button
+                        onClick={() => onNavigate("checker")}
+                        className="rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-800"
+                    >
+                        Check a website
                     </button>
                     <button
                         onClick={() => onNavigate("connect")}
