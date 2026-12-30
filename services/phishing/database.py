@@ -190,3 +190,64 @@ def get_blocked_senders():
     for row in rows:
         senders.append(row[0])
     return senders
+
+
+
+# mailbox connections table
+def create_connections_table():
+    with engine.begin() as connection:
+        connection.execute(text("""
+            CREATE TABLE IF NOT EXISTS mailbox_connections (
+                owner_id INTEGER PRIMARY KEY,
+                email TEXT NOT NULL,
+                refresh_token TEXT NOT NULL,
+                connected_at TIMESTAMPTZ DEFAULT now()
+            )
+        """))
+
+
+# save one client mailbox connection
+def save_connection(owner_id, email, refresh_token):
+    create_connections_table()
+    with engine.begin() as connection:
+        connection.execute(text("""
+            INSERT INTO mailbox_connections
+                (owner_id, email, refresh_token)
+            VALUES (:owner_id, :email, :refresh_token)
+            ON CONFLICT (owner_id) DO UPDATE SET
+                email = EXCLUDED.email,
+                refresh_token = EXCLUDED.refresh_token,
+                connected_at = now()
+        """), {
+            "owner_id": owner_id,
+            "email": email,
+            "refresh_token": refresh_token,
+        })
+
+
+# read one client mailbox connection
+def get_connection(owner_id):
+    create_connections_table()
+    with engine.connect() as connection:
+        row = connection.execute(text("""
+            SELECT owner_id, email, refresh_token
+            FROM mailbox_connections
+            WHERE owner_id = :owner_id
+        """), {"owner_id": owner_id}).mappings().first()
+    if row is None:
+        return None
+    return dict(row)
+
+
+# report exists for this owner
+def report_exists_for_owner(message_id, owner_id):
+    with engine.connect() as connection:
+        row = connection.execute(text("""
+            SELECT id FROM phishing_reports
+            WHERE message_id = :message_id
+              AND owner_id = :owner_id
+        """), {
+            "message_id": message_id,
+            "owner_id": owner_id,
+        }).first()
+    return row is not None

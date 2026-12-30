@@ -207,3 +207,14 @@ export async function checkWebsite(url) {
     }
     return data;
 }
+
+
+// connected email status
+export function getEmailConnection() {
+    return getJson(`${PHISHING}/connection`);
+}
+
+// google sign in address
+export function getConnectUrl() {
+    return getJson(`${PHISHING}/connect-url`);
+}
