@@ -15,7 +15,13 @@ import Login from "./pages/Login";
 import SimpleHome from "./pages/SimpleHome";
 import ConnectDevice from "./pages/ConnectDevice";
 import WebsiteChecker from "./pages/WebsiteChecker";
-import { getMe, getToken, logout } from "./api";
+import {
+    getDevices,
+    getEmailConnection,
+    getMe,
+    getToken,
+    logout,
+} from "./api";
 
 // simple pages
 const SIMPLE_PAGES = [
@@ -48,6 +54,8 @@ export default function App() {
     );
     const [page, setPage] = useState("home");
     const [selectedAlert, setSelectedAlert] = useState(null);
+    const [deviceCount, setDeviceCount] = useState(null);
+    const [emailConnected, setEmailConnected] = useState(null);
 
     // dead token goes back to sign in
     useEffect(() => {
@@ -59,6 +67,30 @@ export default function App() {
             setSignedIn(false);
         });
     }, []);
+
+    // top status
+    useEffect(() => {
+        if (!signedIn) {
+            return;
+        }
+        async function loadStatus() {
+            try {
+                const devices = await getDevices();
+                setDeviceCount(devices.length);
+            } catch (error) {
+                setDeviceCount(null);
+            }
+            try {
+                const connection = await getEmailConnection();
+                setEmailConnected(Boolean(connection.connected));
+            } catch (error) {
+                setEmailConnected(null);
+            }
+        }
+        loadStatus();
+        const timer = setInterval(loadStatus, 30000);
+        return () => clearInterval(timer);
+    }, [signedIn]);
 
     // switch view
     function switchView(next) {
@@ -90,7 +122,7 @@ export default function App() {
 
     // no token saved: the login page is the front door
     if (!signedIn) {
-        return <Login onLogin={handleLogin} />;
+        return <Login onDone={handleLogin} />;
     }
 
     const pages = view === "simple" ? SIMPLE_PAGES : ANALYST_PAGES;
@@ -147,6 +179,24 @@ export default function App() {
                 </nav>
             </aside>
             <main className="flex-1 p-4 md:p-6">
+                <div className="mx-auto mb-4 flex max-w-3xl flex-wrap gap-2">
+                    <span className="rounded-full border border-slate-700 px-3 py-1 text-sm">
+                        Device:{" "}
+                        {deviceCount === null
+                            ? "checking"
+                            : deviceCount > 0
+                                ? deviceCount + " connected"
+                                : "not connected"}
+                    </span>
+                    <span className="rounded-full border border-slate-700 px-3 py-1 text-sm">
+                        Email:{" "}
+                        {emailConnected === null
+                            ? "checking"
+                            : emailConnected
+                                ? "connected"
+                                : "not connected"}
+                    </span>
+                </div>
                 {page === "home" && <SimpleHome onNavigate={setPage} />}
                 {page === "phishing" && <Phishing />}
                 {page === "checker" && <WebsiteChecker />}
