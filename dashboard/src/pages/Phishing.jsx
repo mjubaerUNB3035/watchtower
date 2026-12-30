@@ -96,6 +96,13 @@ export default function Phishing() {
                         >
                             {checking ? "Checking..." : "Check my email now"}
                         </button>
+                        <button
+                            onClick={handleConnect}
+                            disabled={connecting}
+                            className="ml-2 rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-800 disabled:opacity-50"
+                        >
+                            {connecting ? "Opening Google..." : "Reconnect email"}
+                        </button>
                     </div>
                 ) : (
                     <div>
