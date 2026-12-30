@@ -1,118 +1,109 @@
-// src/pages/Login.jsx
-// front door page, sign up and sign in, through api.js
-
+// dashboard/src/pages/Login.jsx
 import { useState } from "react";
 import { login, signup } from "../api";
 
-const inputStyle = {
-    width: "100%",
-    padding: "10px",
-    marginTop: "4px",
-    background: "#0f172a",
-    color: "#f1f5f9",
-    border: "1px solid #475569",
-    borderRadius: "6px",
-    boxSizing: "border-box",
-};
-
-const mainButtonStyle = {
-    width: "100%",
-    padding: "12px",
-    background: "#2563eb",
-    color: "#ffffff",
-    border: "1px solid #2563eb",
-    borderRadius: "6px",
-    fontWeight: "bold",
-    cursor: "pointer",
-};
-
-const switchButtonStyle = {
-    padding: "8px 12px",
-    background: "transparent",
-    color: "#f1f5f9",
-    border: "1px solid #475569",
-    borderRadius: "6px",
-    cursor: "pointer",
-};
-
-export default function Login({ onLogin }) {
+// login page
+export default function Login({ onDone }) {
     const [mode, setMode] = useState("signup");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
+    const [message, setMessage] = useState("");
     const [busy, setBusy] = useState(false);
 
+    // submit form
     async function handleSubmit(event) {
         event.preventDefault();
-        setError("");
         setBusy(true);
+        setMessage("");
         try {
-            const data = mode === "signup"
-                ? await signup(email, password)
-                : await login(email, password);
-            onLogin(data);
-        } catch (err) {
-            setError(mode === "signup"
-                ? "Could not create the account. If it already exists, sign in instead."
-                : "Bad email or password.");
-            setBusy(false);
+            if (mode === "signup") {
+                await signup(email, password);
+            } else {
+                await login(email, password);
+            }
+            onDone();
+        } catch (error) {
+            if (mode === "signup") {
+                setMessage(
+                    "Could not create account. If it already exists, sign in instead."
+                );
+            } else {
+                setMessage("Could not sign in. Check email and password.");
+            }
         }
-    }
-
-    function switchMode(next) {
-        setMode(next);
-        setError("");
+        setBusy(false);
     }
 
     return (
-        <div style={{ maxWidth: "360px", margin: "60px auto", padding: "24px", border: "1px solid #334155", borderRadius: "10px" }}>
-            <h1>WatchTower</h1>
-            {mode === "signup" ? (
-                <p>Create your account to start monitoring your devices.</p>
-            ) : (
-                <p>Sign in to your account.</p>
-            )}
-            <form onSubmit={handleSubmit}>
-                <div style={{ marginBottom: "12px" }}>
-                    <label>Email</label>
-                    <input
-                        type="email"
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        style={inputStyle}
-                        required
-                    />
-                </div>
-                <div style={{ marginBottom: "12px" }}>
-                    <label>Password</label>
-                    <input
-                        type="password"
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        style={inputStyle}
-                        required
-                    />
-                </div>
-                {error && <p style={{ color: "#f87171" }}>{error}</p>}
-                <button type="submit" disabled={busy} style={mainButtonStyle}>
-                    {busy ? "Please wait..." : mode === "signup" ? "Create account" : "Sign in"}
+        <div
+            style={{ background: "#f8fafc", color: "#0f172a" }}
+            className="flex min-h-screen items-center justify-center px-4"
+        >
+            <form
+                onSubmit={handleSubmit}
+                style={{ background: "#ffffff", color: "#0f172a" }}
+                className="w-full max-w-md rounded-2xl border border-slate-300 p-8 shadow-xl"
+            >
+                <h1 className="mb-1 text-3xl font-bold">WatchTower</h1>
+                <p className="mb-6 text-slate-600">
+                    {mode === "signup"
+                        ? "Create your account to start monitoring your devices."
+                        : "Sign in to your account."}
+                </p>
+
+                <label className="mb-1 block font-semibold">Email</label>
+                <input
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                    style={{ background: "#ffffff", color: "#0f172a" }}
+                    className="mb-4 w-full rounded-lg border border-slate-400 px-3 py-2 outline-none focus:border-blue-600"
+                />
+
+                <label className="mb-1 block font-semibold">Password</label>
+                <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    style={{ background: "#ffffff", color: "#0f172a" }}
+                    className="mb-4 w-full rounded-lg border border-slate-400 px-3 py-2 outline-none focus:border-blue-600"
+                />
+
+                {message && <p className="mb-4 text-red-600">{message}</p>}
+
+                <button
+                    type="submit"
+                    disabled={busy}
+                    className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                >
+                    {busy
+                        ? "Please wait..."
+                        : mode === "signup"
+                            ? "Create account"
+                            : "Sign in"}
                 </button>
+
+                <div className="mt-5 flex items-center justify-between gap-3">
+                    <span className="text-slate-600">
+                        {mode === "signup"
+                            ? "Already have an account?"
+                            : "New to WatchTower?"}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setMode(mode === "signup" ? "login" : "signup");
+                            setMessage("");
+                        }}
+                        style={{ background: "#ffffff", color: "#0f172a" }}
+                        className="rounded-lg border border-slate-400 px-4 py-2 font-semibold hover:bg-slate-100"
+                    >
+                        {mode === "signup" ? "Sign in" : "Create account"}
+                    </button>
+                </div>
             </form>
-            {mode === "signup" ? (
-                <p style={{ marginTop: "16px" }}>
-                    Already have an account?{" "}
-                    <button type="button" style={switchButtonStyle} onClick={() => switchMode("signin")}>
-                        Sign in
-                    </button>
-                </p>
-            ) : (
-                <p style={{ marginTop: "16px" }}>
-                    New here?{" "}
-                    <button type="button" style={switchButtonStyle} onClick={() => switchMode("signup")}>
-                        Create an account
-                    </button>
-                </p>
-            )}
         </div>
     );
 }
