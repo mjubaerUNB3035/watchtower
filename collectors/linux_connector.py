@@ -11,8 +11,8 @@ import httpx
 DOOR_URL = os.getenv("DOOR_URL", "https://watchtower-ancb.onrender.com/ingest")
 HOST_NAME = os.getenv("HOST_NAME", socket.gethostname())
 LOG_PATH = Path(os.getenv("LOG_PATH", "/var/log/auth.log"))
-POSITION_PATH = Path("linux_connector_position.txt")
-KEY_PATH = Path("watchtower_key.txt")
+POSITION_PATH = Path.home() / "linux_connector_position.txt"
+KEY_PATH = Path.home() / "watchtower_key.txt"
 WAIT_SECONDS = 60
 
 FAILED = re.compile(r"Failed password for (?:invalid user )?(\S+) from (\S+)")

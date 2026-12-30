@@ -12,8 +12,8 @@ import httpx
 
 DOOR_URL = os.getenv("DOOR_URL", "https://watchtower-ancb.onrender.com/ingest")
 HOST_NAME = os.getenv("HOST_NAME", socket.gethostname())
-POSITION_PATH = Path(os.getenv("POSITION_PATH", "windows_auth_position.txt"))
-KEY_PATH = Path("watchtower_key.txt")
+POSITION_PATH = Path.home() / "windows_auth_position.txt"
+KEY_PATH = Path.home() / "watchtower_key.txt"
 WAIT_SECONDS = 60
 
 
