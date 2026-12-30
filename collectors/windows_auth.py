@@ -1,144 +1,144 @@
-# collectors/windows_auth.py
-import json
-import os
-import re
-import socket
-import subprocess
-import time
-from datetime import datetime, timezone
-from pathlib import Path
+// dashboard/src/pages/ConnectDevice.jsx
+import { useEffect, useState } from "react";
+import { createDeviceKey, getDevices } from "../api";
 
-import httpx
+// connect a device page
+export default function ConnectDevice() {
+  const [deviceKey, setDeviceKey] = useState("");
+  const [devices, setDevices] = useState([]);
+  const [message, setMessage] = useState("");
+  const [creating, setCreating] = useState(false);
 
-# settings
-DEVICE_KEY = os.getenv("DEVICE_KEY", "")
-DOOR_URL = os.getenv(
-    "DOOR_URL", "https://watchtower-ancb.onrender.com/ingest"
-)
-HOST_NAME = os.getenv("HOST_NAME", socket.gethostname())
-POSITION_PATH = Path(
-    os.getenv("POSITION_PATH", "windows_auth_position.txt")
-)
-WAIT_SECONDS = 60
-
-
-# read saved record id
-def read_position():
-    if POSITION_PATH.exists():
-        text = POSITION_PATH.read_text().strip()
-        if text.isdigit():
-            return int(text)
-    return 0
-
-
-# save record id
-def save_position(record_id):
-    POSITION_PATH.write_text(str(record_id))
-
-
-# windows login events from powershell
-def read_windows_events():
-    command = (
-        "Get-WinEvent -FilterHashtable "
-        "@{LogName='Security'; Id=4624,4625} -MaxEvents 200 | "
-        "Select-Object RecordId, Id, "
-        "@{Name='TimeCreated'; Expression="
-        "{$_.TimeCreated.ToUniversalTime().ToString('o')}}, "
-        "Message | ConvertTo-Json"
-    )
-    result = subprocess.run(
-        ["powershell", "-NoProfile", "-Command", command],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    if result.returncode != 0 or not result.stdout.strip():
-        print("could not read Security log. Run PowerShell as administrator.", flush=True)
-        return []
-    data = json.loads(result.stdout)
-    if isinstance(data, dict):
-        data = [data]
-    return data
-
-
-# one windows event to watchtower event
-def to_event(item):
-    message = item.get("Message", "")
-    user_match = re.search(r"Account Name:\s*(\S+)", message)
-    ip_match = re.search(
-        r"Source Network Address:\s*(\S+)", message
-    )
-    username = user_match.group(1) if user_match else ""
-    source_ip = ip_match.group(1) if ip_match else ""
-    if source_ip in ("-", "::1", "127.0.0.1"):
-        source_ip = ""
-    failed = item["Id"] == 4625
-    return {
-        "event_time": item["TimeCreated"],
-        "host": HOST_NAME,
-        "source": "windows_security",
-        "event_type": "login_failed" if failed else "login_success",
-        "username": username,
-        "source_ip": source_ip,
-        "outcome": "failure" if failed else "success",
-        "raw": message[:1000],
+  // load devices
+  async function loadDevices() {
+    try {
+      const data = await getDevices();
+      setDevices(data);
+    } catch (error) {
+      setMessage(error.message);
     }
+  }
 
+  useEffect(() => {
+    loadDevices();
+    const timer = setInterval(loadDevices, 5000);
+    return () => clearInterval(timer);
+  }, []);
 
-# device seen event
-def heartbeat_event():
-    return {
-        "event_time": datetime.now(timezone.utc).isoformat(),
-        "host": HOST_NAME,
-        "source": "windows_collector",
-        "event_type": "device_seen",
-        "username": "",
-        "source_ip": "",
-        "outcome": "success",
-        "raw": "windows collector heartbeat",
+  // create key
+  async function handleCreate() {
+    setCreating(true);
+    setMessage("");
+    try {
+      const key = await createDeviceKey();
+      setDeviceKey(key);
+    } catch (error) {
+      setMessage(error.message);
     }
+    setCreating(false);
+  }
 
+  // copy text
+  async function copyText(text, label) {
+    await navigator.clipboard.writeText(text);
+    setMessage(label + " copied.");
+  }
 
-# send batch to door
-def send_events(events):
-    response = httpx.post(
-        DOOR_URL,
-        json=events,
-        headers={"x-device-key": DEVICE_KEY},
-        timeout=300,
-    )
-    if response.status_code != 200:
-        raise RuntimeError(
-            str(response.status_code) + " " + response.text[:500]
-        )
-    return response.json()["saved"]
+  const windowsCommand = "python -m collectors.windows_auth";
+  const linuxCommand = deviceKey
+    ? `export DEVICE_KEY=${deviceKey}\npython collectors/linux_live.py`
+    : "";
 
+  return (
+    <div className="mx-auto max-w-3xl">
+      <h1 className="mb-1 text-2xl font-bold">Connect a device</h1>
+      <p className="mb-4 text-slate-400">
+        Add your computer so WatchTower can watch it for login attacks.
+      </p>
 
-# watch forever
-def main():
-    if not DEVICE_KEY:
-        print("DEVICE_KEY is missing", flush=True)
-        return
-    while True:
-        position = read_position()
-        items = read_windows_events()
-        new_items = [
-            item for item in items
-            if int(item["RecordId"]) > position
-        ]
-        new_items.sort(key=lambda item: int(item["RecordId"]))
-        events = [to_event(item) for item in new_items]
-        if not events:
-            events = [heartbeat_event()]
-        try:
-            saved = send_events(events)
-            print(f"sent {len(events)}, saved {saved}", flush=True)
-            if new_items:
-                save_position(int(new_items[-1]["RecordId"]))
-        except Exception as error:
-            print("send failed:", error, flush=True)
-        time.sleep(WAIT_SECONDS)
+      <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <h2 className="mb-1 text-lg font-semibold">
+          Step 1: create your device key
+        </h2>
+        <p className="mb-3 text-slate-400">
+          Shown once. Copy it now, do not share it.
+        </p>
+        <button
+          onClick={handleCreate}
+          disabled={creating}
+          className="rounded-lg bg-blue-600 px-4 py-2 font-semibold hover:bg-blue-500 disabled:opacity-50"
+        >
+          {creating ? "Creating..." : "Create device key"}
+        </button>
+        {deviceKey && (
+          <div className="mt-3">
+            <div className="break-all rounded-lg bg-slate-950 p-3 font-mono text-sm">
+              {deviceKey}
+            </div>
+            <button
+              onClick={() => copyText(deviceKey, "Key")}
+              className="mt-2 rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-800"
+            >
+              Copy key
+            </button>
+          </div>
+        )}
+      </div>
 
+      <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <h2 className="mb-1 text-lg font-semibold">
+          Step 2: run WatchTower on that computer
+        </h2>
+        <p className="mb-3 text-slate-400">
+          Windows: open PowerShell as administrator in the WatchTower
+          folder, paste this one line, press Enter. It asks for your
+          key. Paste key there. Keep window open.
+        </p>
+        <div className="break-all rounded-lg bg-slate-950 p-3 font-mono text-sm">
+          {windowsCommand}
+        </div>
+        <button
+          onClick={() => copyText(windowsCommand, "Windows command")}
+          className="mt-2 rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-800"
+        >
+          Copy Windows command
+        </button>
+        <p className="mb-3 mt-5 text-slate-400">
+          Linux: paste these two lines in terminal.
+        </p>
+        <div className="whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 font-mono text-sm">
+          {linuxCommand || "Create a key first."}
+        </div>
+        {deviceKey && (
+          <button
+            onClick={() => copyText(linuxCommand, "Linux command")}
+            className="mt-2 rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-800"
+          >
+            Copy Linux command
+          </button>
+        )}
+      </div>
 
-if __name__ == "__main__":
-    main()
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <h2 className="mb-2 text-lg font-semibold">
+          Step 3: watch it connect
+        </h2>
+        {devices.length === 0 && (
+          <p className="text-slate-400">Waiting for your first device...</p>
+        )}
+        {devices.map((device) => (
+          <div
+            key={device.id}
+            className="flex flex-wrap items-center justify-between gap-2 py-1"
+          >
+            <span className="font-semibold">{device.host}</span>
+            <span className="text-sm text-slate-400">
+              connected, last heard from {device.last_seen}
+            </span>
+          </div>
+        ))}
+        {message && <p className="mt-3 text-slate-300">{message}</p>}
+      </div>
+    </div>
+  );
+}
