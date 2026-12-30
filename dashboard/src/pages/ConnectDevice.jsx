@@ -4,53 +4,58 @@ import { createDeviceKey, getDevices } from "../api";
 
 // connect a device page
 export default function ConnectDevice() {
-    const [key, setKey] = useState("");
-    const [message, setMessage] = useState("");
+    const [deviceKey, setDeviceKey] = useState("");
     const [devices, setDevices] = useState([]);
-    const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState("");
+    const [creating, setCreating] = useState(false);
 
     // load devices
-    async function load() {
+    async function loadDevices() {
         try {
             const data = await getDevices();
             setDevices(data);
         } catch (error) {
-            setDevices([]);
+            setMessage(error.message);
         }
     }
 
-    // poll devices
     useEffect(() => {
-        load();
-        const timer = setInterval(load, 5000);
+        loadDevices();
+        const timer = setInterval(loadDevices, 5000);
         return () => clearInterval(timer);
     }, []);
 
     // create key
-    async function makeKey() {
-        setBusy(true);
+    async function handleCreate() {
+        setCreating(true);
         setMessage("");
         try {
-            const newKey = await createDeviceKey();
-            setKey(newKey);
+            const key = await createDeviceKey();
+            setDeviceKey(key);
         } catch (error) {
             setMessage(error.message);
         }
-        setBusy(false);
+        setCreating(false);
     }
 
-    // copy key
-    async function copyKey() {
-        await navigator.clipboard.writeText(key);
-        setMessage("Key copied.");
+    // copy text
+    async function copyText(text, label) {
+        await navigator.clipboard.writeText(text);
+        setMessage(label + " copied.");
     }
+
+    const windowsCommand = deviceKey
+        ? `$env:DEVICE_KEY = "${deviceKey}"\npython -m collectors.windows_auth`
+        : "";
+    const linuxCommand = deviceKey
+        ? `export DEVICE_KEY=${deviceKey}\npython collectors/linux_live.py`
+        : "";
 
     return (
         <div className="mx-auto max-w-3xl">
-            <h1 className="mb-2 text-2xl font-bold">Connect a device</h1>
+            <h1 className="mb-1 text-2xl font-bold">Connect a device</h1>
             <p className="mb-4 text-slate-400">
-                Add a computer so WatchTower can watch it for login attacks.
-                It takes about two minutes.
+                Add your computer so WatchTower can watch it for login attacks.
             </p>
 
             <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
@@ -58,49 +63,63 @@ export default function ConnectDevice() {
                     Step 1: create your device key
                 </h2>
                 <p className="mb-3 text-slate-400">
-                    The key links the computer to your account.
-                    It is shown once, so copy it now.
+                    Shown once. Copy it now, do not share it.
                 </p>
                 <button
-                    onClick={makeKey}
-                    disabled={busy}
+                    onClick={handleCreate}
+                    disabled={creating}
                     className="rounded-lg bg-blue-600 px-4 py-2 font-semibold hover:bg-blue-500 disabled:opacity-50"
                 >
-                    {busy ? "Creating..." : "Create device key"}
+                    {creating ? "Creating..." : "Create device key"}
                 </button>
-                {key && (
+                {deviceKey && (
                     <div className="mt-3">
-                        <code className="block break-all rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm">
-                            {key}
-                        </code>
+                        <div className="break-all rounded-lg bg-slate-950 p-3 font-mono text-sm">
+                            {deviceKey}
+                        </div>
                         <button
-                            onClick={copyKey}
+                            onClick={() => copyText(deviceKey, "Key")}
                             className="mt-2 rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-800"
                         >
                             Copy key
                         </button>
                     </div>
                 )}
-                {message && <p className="mt-2 text-slate-300">{message}</p>}
             </div>
 
             <div className="mb-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
                 <h2 className="mb-1 text-lg font-semibold">
-                    Step 2: run the collector on that computer
+                    Step 2: run WatchTower on that computer
                 </h2>
                 <p className="mb-3 text-slate-400">
-                    On the Linux computer you want watched, run:
+                    Windows: open PowerShell as administrator, paste these
+                    two lines, press Enter. Keep the window open.
                 </p>
-                <code className="mb-2 block break-all rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm">
-                    export DEVICE_KEY={key || "paste-your-key-here"}
-                </code>
-                <code className="block rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm">
-                    python collectors/linux_live.py
-                </code>
-                <p className="mt-3 text-slate-400">
-                    Keep it running. It sends login events to your account
-                    and registers the device by itself.
+                <div className="whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 font-mono text-sm">
+                    {windowsCommand || "Create a key first."}
+                </div>
+                {deviceKey && (
+                    <button
+                        onClick={() => copyText(windowsCommand, "Windows command")}
+                        className="mt-2 rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-800"
+                    >
+                        Copy Windows command
+                    </button>
+                )}
+                <p className="mb-3 mt-5 text-slate-400">
+                    Linux: paste these two lines in terminal.
                 </p>
+                <div className="whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 font-mono text-sm">
+                    {linuxCommand || "Create a key first."}
+                </div>
+                {deviceKey && (
+                    <button
+                        onClick={() => copyText(linuxCommand, "Linux command")}
+                        className="mt-2 rounded-lg border border-slate-700 px-4 py-2 font-semibold hover:bg-slate-800"
+                    >
+                        Copy Linux command
+                    </button>
+                )}
             </div>
 
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
@@ -108,21 +127,20 @@ export default function ConnectDevice() {
                     Step 3: watch it connect
                 </h2>
                 {devices.length === 0 && (
-                    <p className="text-slate-400">
-                        Waiting for your first device...
-                    </p>
+                    <p className="text-slate-400">Waiting for your first device...</p>
                 )}
                 {devices.map((device) => (
                     <div
                         key={device.id}
-                        className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 py-2 last:border-b-0"
+                        className="flex flex-wrap items-center justify-between gap-2 py-1"
                     >
-                        <strong>{device.host}</strong>
+                        <span className="font-semibold">{device.host}</span>
                         <span className="text-sm text-slate-400">
                             connected, last heard from {device.last_seen}
                         </span>
                     </div>
                 ))}
+                {message && <p className="mt-3 text-slate-300">{message}</p>}
             </div>
         </div>
     );
