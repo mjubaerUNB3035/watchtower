@@ -7,14 +7,17 @@ import time
 from urllib.parse import urlencode
 
 import httpx
+from sqlalchemy import text
 
 from services.phishing.checks import run_checks
 from services.phishing.database import (
     create_table,
+    engine,
     get_blocked_senders,
     get_connection,
     report_exists_for_owner,
     save_report,
+    save_verdict,
 )
 from services.phishing.mailbox import parse_email
 
@@ -107,12 +110,36 @@ def access_token(refresh_token):
     return response.json()["access_token"]
 
 
+# verdict from red flag count
+def judge(findings):
+    count = len(findings)
+    if count <= 1:
+        return "safe", 90, "No strong phishing signs found."
+    if count <= 3:
+        return "suspicious", 60, "Some warning signs. Check sender before clicking."
+    return "phishing", 90, "Many warning signs. Do not click links."
+
+
+# judge old unjudged reports for this owner
+def judge_unjudged(owner_id):
+    with engine.connect() as connection:
+        rows = connection.execute(text("""
+            SELECT id, findings FROM phishing_reports
+            WHERE owner_id = :owner_id AND verdict IS NULL
+        """), {"owner_id": owner_id}).mappings().all()
+    for row in rows:
+        findings = row["findings"] or []
+        verdict, confidence, summary = judge(findings)
+        save_verdict(row["id"], verdict, confidence, summary)
+
+
 # pull newest gmail for one client
 def pull_gmail(owner_id, limit=10):
     connection = get_connection(owner_id)
     if connection is None:
         raise RuntimeError("email not connected yet")
     create_table()
+    judge_unjudged(owner_id)
     blocked = get_blocked_senders()
     headers = {
         "Authorization": "Bearer " + access_token(
@@ -138,6 +165,8 @@ def pull_gmail(owner_id, limit=10):
         if report_exists_for_owner(email["message_id"], owner_id):
             continue
         findings = run_checks(email, blocked)
-        save_report(email, findings, owner_id=owner_id)
+        report_id = save_report(email, findings, owner_id=owner_id)
+        verdict, confidence, summary = judge(findings)
+        save_verdict(report_id, verdict, confidence, summary)
         saved += 1
     return saved
