@@ -64,6 +64,7 @@ export default function App() {
     const [selectedAlert, setSelectedAlert] = useState(null);
     const [deviceCount, setDeviceCount] = useState(null);
     const [emailConnected, setEmailConnected] = useState(null);
+    const [emailAddress, setEmailAddress] = useState("");
 
     // dead token goes back to sign in
     useEffect(() => {
@@ -91,8 +92,10 @@ export default function App() {
             try {
                 const connection = await getEmailConnection();
                 setEmailConnected(Boolean(connection.connected));
+                setEmailAddress(connection.email || "");
             } catch (error) {
                 setEmailConnected(null);
+                setEmailAddress("");
             }
         }
         loadStatus();
@@ -194,7 +197,7 @@ export default function App() {
                     <div className="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-500">
                         Connections
                     </div>
-                    <div className="space-y-2 text-sm">
+                    <div className="space-y-3 text-sm">
                         <div className="flex items-center justify-between gap-3">
                             <span>Device</span>
                             <span
@@ -211,21 +214,28 @@ export default function App() {
                                         : "not connected"}
                             </span>
                         </div>
-                        <div className="flex items-center justify-between gap-3">
-                            <span>Email</span>
-                            <span
-                                className={
-                                    emailConnected
-                                        ? "font-semibold text-emerald-300"
-                                        : "text-slate-400"
-                                }
-                            >
-                                {emailConnected === null
-                                    ? "checking"
-                                    : emailConnected
-                                        ? "connected"
-                                        : "not connected"}
-                            </span>
+                        <div>
+                            <div className="flex items-center justify-between gap-3">
+                                <span>Email</span>
+                                <span
+                                    className={
+                                        emailConnected
+                                            ? "font-semibold text-emerald-300"
+                                            : "text-slate-400"
+                                    }
+                                >
+                                    {emailConnected === null
+                                        ? "checking"
+                                        : emailConnected
+                                            ? "connected"
+                                            : "not connected"}
+                                </span>
+                            </div>
+                            {emailAddress && (
+                                <div className="mt-1 break-all text-xs text-slate-400">
+                                    {emailAddress}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
