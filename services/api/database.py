@@ -106,6 +106,18 @@ def get_alert_detail(alert_id, owner_id=None):
     alert["events"] = [dict(r) for r in rows]
     return alert
 
+# true when the verdict's alert has an event of this owner
+def verdict_owned(verdict_id, owner_id):
+    sql = text(
+        "SELECT 1 FROM triage_verdicts v "
+        "JOIN alerts a ON a.id = v.alert_id "
+        "JOIN events e ON e.id = ANY(a.event_ids) "
+        "WHERE v.id = :verdict_id AND e.owner_id = :owner_id LIMIT 1"
+    )
+    params = {"verdict_id": verdict_id, "owner_id": owner_id}
+    with engine.connect() as connection:
+        return connection.execute(sql, params).first() is not None
+
 # overview
 def overview_counts(owner_id=None):
     # overview page counts from events, alerts, triage_verdicts
