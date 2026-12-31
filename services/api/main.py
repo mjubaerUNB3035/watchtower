@@ -32,6 +32,7 @@ from services.api.database import (
     list_phishing_reports,
     list_intel,
     insert_event,
+    verdict_owned,
 )
 
 app = FastAPI(title="WatchTower Dashboard API")
@@ -45,6 +46,17 @@ app = FastAPI(title="WatchTower Dashboard API")
 #    allow_methods=["*"],
 #    allow_headers=["*"],
 #)
+
+# login lock, added before CORS so a 401 keeps its CORS headers
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    device = path == "/ingest" and request.method == "POST" and "x-device-key" in request.headers
+    if request.method == "OPTIONS" or path == "/health" or device:
+        return await call_next(request)
+    if token_payload(request) is None:
+        return JSONResponse(status_code=401, content={"detail": "login required"})
+    return await call_next(request)
 
 # Client End
 # allow the dashboard page (CORS): local ports, plus the hosted origin when set
@@ -76,12 +88,17 @@ def token_payload(request: Request):
     if not body or not signature:
         return None
     secret = os.getenv("AUTH_SECRET", "").encode()
+    if not secret:
+        return None
     expected = hmac.new(secret, body.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(signature, expected):
+    if not hmac.compare_digest(signature.encode(), expected.encode()):
         return None
     try:
         payload = json.loads(base64.urlsafe_b64decode(body.encode()))
         if payload["exp"] < int(time.time()):
+            return None
+        # only known roles, each with a user
+        if payload["role"] not in ("admin", "client") or payload["user_id"] is None:
             return None
     except Exception:
         return None
@@ -140,7 +157,7 @@ def alert_detail(alert_id: int, request: Request):
     return detail
 
 @app.post("/verdicts/{verdict_id}/review")
-def review(verdict_id: int, body: ReviewIn):
+def review(verdict_id: int, body: ReviewIn, request: Request):
     # save an approve or correct decision for one verdict
     if body.decision not in ("approved", "corrected"):
         raise HTTPException(
@@ -151,6 +168,10 @@ def review(verdict_id: int, body: ReviewIn):
             status_code=400,
             detail="human_verdict must be one of the 3 verdict words",
         )
+    # a client reviews only their own verdicts
+    owner_id = client_owner(request)
+    if owner_id is not None and not verdict_owned(verdict_id, owner_id):
+        raise HTTPException(status_code=404, detail="verdict not found")
     saved = review_verdict(verdict_id, body.decision, body.human_verdict)
     if saved is None:
         raise HTTPException(status_code=409, detail="verdict is not pending")
@@ -167,9 +188,9 @@ def incidents_list(request: Request):
 
 
 @app.post("/incidents")
-def incidents_create(body: IncidentCreateIn):
+def incidents_create(body: IncidentCreateIn, request: Request):
     # create an incident for one alert, after the eligibility checks
-    detail = get_alert_detail(body.alert_id)
+    detail = get_alert_detail(body.alert_id, client_owner(request))
     if detail is None:
         raise HTTPException(status_code=404, detail="alert not found")
     if get_incident_for_alert(body.alert_id) is not None:
